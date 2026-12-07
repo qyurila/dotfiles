@@ -79,22 +79,31 @@ function ytm {
 		[Parameter(Mandatory=$true, Position=0)]
 		[string]$link
 	)
-	$modifiedLink = $link -replace '[&?]si=.*$'
+	# Strip tracking/playlist parameters: YTM keeps only 'v' (so 'list' can't
+	# turn this into a playlist download), SoundCloud needs no query at all.
+	$modifiedLink = $link
+	if ($link -match '^https://music\.youtube\.com/watch\?(?:.*&)?v=([\w-]+)') {
+		$modifiedLink = "https://music.youtube.com/watch?v=$($Matches[1])"
+	} elseif ($link -match '^https://soundcloud\.com/') {
+		$modifiedLink = $link -replace '[?#].*$'
+	}
 	if ($modifiedLink -ne $link) {
-		Write-Host "Removed 'si' parameters from URL" -ForegroundColor Yellow
+		Write-Host "Removed unnecessary parameters from URL: $modifiedLink" -ForegroundColor Yellow
 		$link = $modifiedLink
 	}
 
 	if ($link -match 'https://music.youtube.com/watch') {
 		# NOTE: yt-dlp can't fetch the actual original metadata
 		# https://github.com/yt-dlp/yt-dlp/issues/429#issuecomment-3042332186
+		# Format 141 needs Premium cookies + the web_music client; the GVS PO token
+		# comes from the bgutil-ytdlp-pot-provider plugin (scoop\persist\yt-dlp).
 		yt-dlp -f 141 -o "%(track)s [%(id)s].%(ext)s" `
 			--embed-thumbnail `
 			--ppa 'ThumbnailsConvertor+FFmpeg_o:-c:v mjpeg -qmin 1 -qscale:v 1 -vf crop="min(iw\,ih)":"min(iw\,ih)"' `
 			--embed-metadata `
 			--parse-metadata ":(?P<meta_comment>)(?P<meta_description>)(?P<meta_synopsis>)" `
 			--parse-metadata "release_year:(?P<meta_date>\d{4})" `
-			--extractor-args "youtube:player-client=default,web_music;po_token=web_music.gvs+Ml-HnZFpaRh9cYehVWll3avkdPafwVao5MMvaY7cHUDfHp5SysXUtsTH9_2tXqonyeYdFp9Qncc1eW49iJlmtP8NHAf5EU9xUGrJb2_aHsy737Yq6jjKinZVr9Wbj7X9EQ==" `
+			--extractor-args "youtube:player-client=default,web_music" `
 			--cookies C:\Users\Hyeon\OneDrive\configs\cookies-youtube-com_260420.txt `
 			$link
 	} elseif ($link -match 'https://soundcloud.com/') {
