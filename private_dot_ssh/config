@@ -1,7 +1,14 @@
 # Windows OpenSSH (also used from WSL fish, which runs ssh.exe).
-# The agent is Proton Pass desktop, on the Windows agent pipe.
+# The agent is Proton Pass desktop, on the Windows agent pipe. While Proton Pass is
+# locked, any agent request (even listing keys) asks for its password.
 
-# Forward the agent over Tailscale SSH. Only for trusted hosts:
-# root there can use the keys while you're connected.
+# Tailscale SSH logs in by tailnet identity ("none" auth), so keep the agent out
+# entirely: no password prompt, and no forwarding of your keys into hiro.
 Host hiro hiro.*.ts.net
-    ForwardAgent yes
+    IdentityAgent none
+
+# Fallback when Tailscale SSH is unavailable: hiro's OpenSSH on the LAN,
+# key login through Proton Pass (asks for its password if locked).
+Host hiro-lan
+    HostName 192.168.0.12
+    User hyeon

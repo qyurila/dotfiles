@@ -1,7 +1,7 @@
 set -gx EDITOR hx
 
 # SSH agent, in order of preference:
-# 1. The agent forwarded into this SSH session (`ssh hiro` from the PC forwards Proton Pass desktop's agent).
+# 1. The agent forwarded into this SSH session (`ssh -A`; the PC's ssh config doesn't forward by default).
 # 2. This machine's Proton Pass agent (pass-cli ssh-agent start).
 # Otherwise SSH_AUTH_SOCK stays as it was.
 function __ssh_agent_answers --argument-names sock
