@@ -27,6 +27,6 @@ scoop/
 AppData/
 OneDrive/
 # Windows OpenSSH client config (Proton Pass desktop agent forwarding)
-.ssh/config
+.ssh/
 
 {{- end }}
