@@ -17,4 +17,6 @@ abbr -a -- mrm 'mise rm -g'
 abbr -a -- mup 'mise up -i'
 abbr -a -- mls 'mise ls -g'
 
+abbr -a -- pli pass-cli
+
 abbr -a -- reload 'source ~/.config/fish/config.fish'
