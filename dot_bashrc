@@ -19,6 +19,12 @@ done
 unset dir path_dirs
 export PATH
 
+# Proton Pass CLI: keep the key on disk so the login survives reboots/WSL restarts.
+# Must be set before the interactive guard: a pass-cli run on the default (keyring)
+# provider can't find the key and force-logs out, wiping the shared session.
+# systemd user services get it from ~/.config/environment.d/proton-pass.conf.
+export PROTON_PASS_KEY_PROVIDER=fs
+
 # If not running interactively, don't do anything
 case $- in
     *i*) ;;
@@ -133,6 +139,3 @@ fi
 if command -v mise >/dev/null 2>&1; then
     eval "$(mise activate bash)"
 fi
-
-# Proton Pass CLI: keep login across WSL restarts (key stored on disk instead of kernel keyring)
-export PROTON_PASS_KEY_PROVIDER=fs

@@ -8,5 +8,5 @@ if test -f /proc/sys/fs/binfmt_misc/WSLInterop
     set -gx GIT_SSH_COMMAND 'ssh.exe -F ~/.ssh/config'
 end
 
-# Proton Pass CLI: keep login across WSL restarts (key stored on disk instead of kernel keyring)
+# Proton Pass CLI: keep the key on disk (must match bash and environment.d, or pass-cli force-logs out)
 set -gx PROTON_PASS_KEY_PROVIDER fs
