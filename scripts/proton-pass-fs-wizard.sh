@@ -202,7 +202,7 @@ run_wizard() {
 
 TOTAL_STAGES=5
 
-banner "Proton Pass CLI: keep your login across WSL restarts"
+banner "Proton Pass CLI: keep your login across reboots and WSL restarts"
 
 SESSION_DIR="$HOME/.local/share/proton-pass-cli"
 EXPORT_LINE='export PROTON_PASS_KEY_PROVIDER=fs'
@@ -212,11 +212,46 @@ case "${SHELL:-}" in
   *)      RC_FILE="$HOME/.bashrc" ;;
 esac
 RC_LINE="${RC_LINE:-$EXPORT_LINE}"
+ENVD_FILE="$HOME/.config/environment.d/proton-pass.conf"
+ENVD_LINE='PROTON_PASS_KEY_PROVIDER=fs'
+
+# bash/zsh rc files usually bail out early for non-interactive shells
+# ("case $- in *i*) ;; *) return;; esac"). The export must sit ABOVE that guard,
+# or scripts and agent shells run pass-cli on the keyring provider, which can't
+# find the key and force-logs out, wiping the session for everyone.
+GUARD_PATTERN='^[[:space:]]*(case[[:space:]]+"?\$-"?[[:space:]]+in|\[\[?[[:space:]]+"?\$-"?[[:space:]]|\[\[?[[:space:]]+-z[[:space:]]+"?\$PS1"?)'
+guard_line() { grep -nE "$GUARD_PATTERN" "$1" 2>/dev/null | head -n1 | cut -d: -f1; }
+
+# insert_before_guard FILE LINE puts LINE (plus a blank line) just above the
+# interactive guard, or appends it when the file has no guard.
+insert_before_guard() {
+  local file="$1" line="$2" at tmp
+  at=$(guard_line "$file")
+  if [[ -z "$at" ]]; then printf '%s\n' "$line" >> "$file"; return; fi
+  # Keep the guard's own comment ("# If not running interactively...") attached to it.
+  while (( at > 1 )) && sed -n "$((at - 1))p" "$file" | grep -qE '^[[:space:]]*#'; do
+    at=$((at - 1))
+  done
+  tmp=$(mktemp)
+  awk -v n="$at" -v l="$line" 'NR == n { print l; print "" } { print }' "$file" > "$tmp"
+  cat "$tmp" > "$file"
+  rm -f "$tmp"
+}
+
+# rc_line_below_guard FILE: success when FILE sets the variable only after the guard.
+rc_line_below_guard() {
+  local file="$1" g v
+  g=$(guard_line "$file"); [[ -n "$g" ]] || return 1
+  v=$(grep -nE "$RC_PATTERN" "$file" | head -n1 | cut -d: -f1); [[ -n "$v" ]] || return 1
+  (( v > g ))
+}
+RC_PATTERN='^[[:space:]]*(export|set -gx)[[:space:]]+PROTON_PASS_KEY_PROVIDER[ =]'
 
 # ── 1. Preflight ──────────────────────────────────────────────────────────
 stage "Check your setup"
-say "By default pass-cli keeps its encryption key in the kernel keyring, which"
-say "WSL wipes on every shutdown (wsl --shutdown, Windows reboot, idle stop)."
+say "By default pass-cli keeps its encryption key in a desktop Secret Service if one"
+say "is running, else in the kernel keyring, which is wiped on every reboot (and on"
+say "WSL, every shutdown: wsl --shutdown, Windows reboot, idle stop)."
 say "We'll move the key to a file so the login survives."
 printf '\n'
 if ! command -v pass-cli >/dev/null 2>&1; then
@@ -240,28 +275,42 @@ fi
 
 # ── 3. Persist the env var ────────────────────────────────────────────────
 stage "Set PROTON_PASS_KEY_PROVIDER=fs"
-RC_PATTERN='^[[:space:]]*(export|set -gx)[[:space:]]+PROTON_PASS_KEY_PROVIDER[ =]'
+if [[ -n "$(guard_line "$RC_FILE")" ]]; then
+  say "$RC_FILE returns early for non-interactive shells (line $(guard_line "$RC_FILE"))."
+  say "The variable must be set ABOVE that guard, or scripts and agent shells use the"
+  say "keyring provider and force-log you out."
+  printf '\n'
+fi
 if grep -qE "$RC_PATTERN" "$RC_FILE" 2>/dev/null; then
   note "$RC_FILE already sets PROTON_PASS_KEY_PROVIDER:"
-  grep -E 'PROTON_PASS_KEY_PROVIDER' "$RC_FILE" | sed 's/^/    /'
+  grep -nE 'PROTON_PASS_KEY_PROVIDER' "$RC_FILE" | sed 's/^/    /'
   warn "If that isn't 'fs', edit it by hand; this wizard won't overwrite it."
+  if rc_line_below_guard "$RC_FILE"; then
+    warn "It is BELOW the non-interactive guard, so non-interactive shells miss it."
+    warn "Move it above the guard (via 'chezmoi edit --apply $RC_FILE' if chezmoi manages it)."
+    SKIPPED+=("move PROTON_PASS_KEY_PROVIDER above the interactive guard in $RC_FILE")
+  fi
 elif command -v chezmoi >/dev/null 2>&1 && chezmoi source-path "$RC_FILE" >/dev/null 2>&1; then
   say "$RC_FILE is managed by chezmoi. A direct edit would be lost on the next"
   say "'chezmoi apply', so add this line through chezmoi instead:"
   printf '\n    %s\n\n' "$RC_LINE"
+  [[ -n "$(guard_line "$RC_FILE")" ]] && say "Put it ABOVE the 'If not running interactively' guard."
   pause "Press Enter to open 'chezmoi edit --apply $RC_FILE'."
   chezmoi edit --apply "$RC_FILE" || warn "chezmoi edit reported an error."
-  if grep -qE "$RC_PATTERN" "$RC_FILE" 2>/dev/null; then
-    printf '  %s✓ found%s in %s\n' "$GREEN" "$RESET" "$RC_FILE"
-  else
+  if ! grep -qE "$RC_PATTERN" "$RC_FILE" 2>/dev/null; then
     warn "$RC_FILE still has no PROTON_PASS_KEY_PROVIDER line."
     SKIPPED+=("add '$RC_LINE' to $RC_FILE via chezmoi")
+  elif rc_line_below_guard "$RC_FILE"; then
+    warn "The line is below the non-interactive guard; move it above."
+    SKIPPED+=("move PROTON_PASS_KEY_PROVIDER above the interactive guard in $RC_FILE")
+  else
+    printf '  %s✓ found%s in %s\n' "$GREEN" "$RESET" "$RC_FILE"
   fi
-elif confirm "Append '$RC_LINE' to $RC_FILE?"; then
-  printf '%s\n' "$RC_LINE" >> "$RC_FILE"
+elif confirm "Add '$RC_LINE' to $RC_FILE (above any non-interactive guard)?"; then
+  insert_before_guard "$RC_FILE" "$RC_LINE"
   printf '  %s✓ added%s to %s\n' "$GREEN" "$RESET" "$RC_FILE"
 else
-  SKIPPED+=("add '$RC_LINE' to $RC_FILE")
+  SKIPPED+=("add '$RC_LINE' to $RC_FILE, above any non-interactive guard")
 fi
 # This script's own child processes (the login below) must use fs too.
 export PROTON_PASS_KEY_PROVIDER=fs
@@ -291,7 +340,7 @@ pause "Press Enter to continue."
 # ── 5. Lock down + non-interactive shells ─────────────────────────────────
 stage "Tighten permissions and cover non-interactive shells"
 say "The key now sits next to the encrypted data, so anyone who can read your"
-say "WSL home can get both. Remove group/other access:"
+say "home directory can get both. Remove group/other access:"
 if [[ -d "$SESSION_DIR" ]] && confirm "Run 'chmod -R go-rwx $SESSION_DIR'?"; then
   chmod -R go-rwx "$SESSION_DIR"
   printf '  %s✓ locked down%s %s\n' "$GREEN" "$RESET" "$SESSION_DIR"
@@ -299,19 +348,35 @@ else
   SKIPPED+=("chmod -R go-rwx $SESSION_DIR")
 fi
 printf '\n'
-say "The variable must be set in EVERY shell that runs pass-cli, including cron,"
-say "systemd user units and agent subprocesses. Many of those skip ~/.bashrc."
-if grep -qs 'PROTON_PASS_KEY_PROVIDER' "$HOME/.profile"; then
-  note "~/.profile already sets it."
-elif confirm "Also append '$EXPORT_LINE' to ~/.profile?"; then
-  printf '%s\n' "$EXPORT_LINE" >> "$HOME/.profile"
-  printf '  %s✓ added%s to ~/.profile\n' "$GREEN" "$RESET"
+say "The variable must be set in EVERY process that runs pass-cli, including"
+say "systemd user services and the agents/shells they spawn, which never read"
+say "your .bashrc. A single run on the keyring provider force-logs you out."
+say "systemd reads ~/.config/environment.d/*.conf for all user services."
+if grep -qsx "$ENVD_LINE" "$ENVD_FILE"; then
+  note "$ENVD_FILE already sets it."
+elif command -v chezmoi >/dev/null 2>&1 && chezmoi source-path "$ENVD_FILE" >/dev/null 2>&1; then
+  say "$ENVD_FILE is managed by chezmoi; add this line through chezmoi:"
+  printf '\n    %s\n\n' "$ENVD_LINE"
+  pause "Press Enter to open 'chezmoi edit --apply $ENVD_FILE'."
+  chezmoi edit --apply "$ENVD_FILE" || warn "chezmoi edit reported an error."
+  grep -qsx "$ENVD_LINE" "$ENVD_FILE" || SKIPPED+=("add '$ENVD_LINE' to $ENVD_FILE via chezmoi")
+elif confirm "Create $ENVD_FILE with '$ENVD_LINE'?"; then
+  mkdir -p "$(dirname "$ENVD_FILE")"
+  printf '%s\n' "$ENVD_LINE" >> "$ENVD_FILE"
+  printf '  %s✓ added%s to %s\n' "$GREEN" "$RESET" "$ENVD_FILE"
+  command -v chezmoi >/dev/null 2>&1 && note "Tip: 'chezmoi add $ENVD_FILE' to track it in your dotfiles."
 else
-  SKIPPED+=("non-interactive shells: add PROTON_PASS_KEY_PROVIDER=fs to ~/.profile or /etc/environment")
+  SKIPPED+=("systemd user services: add '$ENVD_LINE' to $ENVD_FILE")
+fi
+if command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1; then
+  systemctl --user set-environment PROTON_PASS_KEY_PROVIDER=fs \
+    && note "Also set in the running systemd user manager (services started from now on)."
+  warn "Services already running (e.g. an editor or agent server) keep the old environment:"
+  warn "restart them, or reboot, before their shells run pass-cli."
 fi
 printf '\n'
-note "To prove it: in PowerShell run 'wsl --shutdown', reopen WSL, and run a"
-note "pass-cli command that needs login. Caveat: Proton's server-side session"
+note "To prove it: reboot (on WSL: 'wsl --shutdown' in PowerShell, then reopen) and"
+note "run a pass-cli command that needs login. Caveat: Proton's server-side session"
 note "lifetime isn't documented, so you may still need to log in if it expires."
 
 finish
