@@ -20,6 +20,13 @@ scripts/
 
 {{- end }}
 
+{{- if ne .chezmoi.hostname "Mini-2608" }}
+
+# hiro-only: Proton Pass SSH agent (other machines use Proton Pass desktop's agent)
+.config/systemd/user/proton-pass-ssh-agent.service
+
+{{- end }}
+
 {{- if ne .chezmoi.os "windows" }}
 
 # Windows-only apps

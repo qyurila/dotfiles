@@ -1,0 +1,20 @@
+[Unit]
+Description=Proton Pass SSH agent (keys from the Default vault)
+Documentation=https://protonpass.github.io/pass-cli/
+# Retries back off up to 10 min (e.g. while pass-cli is logged out); never give up.
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+# Also set by environment.d; repeated here because a pass-cli run on the default
+# (keyring) provider force-logs out and wipes the session.
+Environment=PROTON_PASS_KEY_PROVIDER=fs
+ExecStartPre=/usr/bin/rm -f %h/.ssh/proton-pass-agent.sock
+ExecStart=%h/.local/bin/pass-cli ssh-agent start --vault-name Default --socket-path %h/.ssh/proton-pass-agent.sock
+Restart=always
+RestartSec=10
+RestartSteps=6
+RestartMaxDelaySec=10min
+
+[Install]
+WantedBy=default.target
