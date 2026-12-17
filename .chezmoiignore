@@ -20,20 +20,13 @@ scripts/
 
 {{- end }}
 
-{{- if ne .chezmoi.hostname "Mini-2608" }}
-
-# hiro-only: Proton Pass SSH agent (other machines use Proton Pass desktop's agent)
-.config/systemd/user/proton-pass-ssh-agent.service
-
-{{- end }}
-
 {{- if ne .chezmoi.os "windows" }}
 
 # Windows-only apps
 scoop/
 AppData/
 OneDrive/
-# Windows OpenSSH client config (Proton Pass desktop agent forwarding)
+# Windows OpenSSH client config (hiro over Tailscale SSH, hiro-lan fallback)
 .ssh/
 
 {{- end }}
