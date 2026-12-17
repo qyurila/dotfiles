@@ -1,0 +1,7 @@
+# Windows OpenSSH (also used from WSL fish, which runs ssh.exe).
+# The agent is Proton Pass desktop, on the Windows agent pipe.
+
+# Forward the agent over Tailscale SSH. Only for trusted hosts:
+# root there can use the keys while you're connected.
+Host hiro hiro.*.ts.net
+    ForwardAgent yes
