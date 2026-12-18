@@ -22,7 +22,7 @@ export PATH
 # Proton Pass CLI: keep the key on disk so the login survives reboots/WSL restarts.
 # Must be set before the interactive guard: a pass-cli run on the default (keyring)
 # provider can't find the key and force-logs out, wiping the shared session.
-# systemd user services get it from ~/.config/environment.d/proton-pass.conf.
+# T3 Code gets it from its own env (provider settings on WSL, a t3code.service drop-in on hiro).
 export PROTON_PASS_KEY_PROVIDER=fs
 
 # If not running interactively, don't do anything

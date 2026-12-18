@@ -20,6 +20,13 @@ scripts/
 
 {{- end }}
 
+{{- if ne .chezmoi.hostname "Mini-2608" }}
+
+# hiro-only: T3 Code runs as a systemd user service only there
+.config/systemd/user/t3code.service.d/
+
+{{- end }}
+
 {{- if ne .chezmoi.os "windows" }}
 
 # Windows-only apps

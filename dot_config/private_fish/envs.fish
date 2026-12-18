@@ -10,5 +10,5 @@ if string match -qi '*microsoft*' </proc/sys/kernel/osrelease
     alias ssh-add ssh-add.exe
 end
 
-# Proton Pass CLI: keep the key on disk (must match bash and environment.d, or pass-cli force-logs out)
+# Proton Pass CLI: keep the key on disk (must match bash and T3 Code's env, or pass-cli force-logs out)
 set -gx PROTON_PASS_KEY_PROVIDER fs

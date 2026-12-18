@@ -212,8 +212,11 @@ case "${SHELL:-}" in
   *)      RC_FILE="$HOME/.bashrc" ;;
 esac
 RC_LINE="${RC_LINE:-$EXPORT_LINE}"
-ENVD_FILE="$HOME/.config/environment.d/proton-pass.conf"
-ENVD_LINE='PROTON_PASS_KEY_PROVIDER=fs'
+# Only the systemd user service that runs pass-cli gets the variable, by a drop-in.
+# (~/.config/environment.d would hand it to every user service.)
+SVC_UNIT="t3code.service"
+DROPIN_FILE="$HOME/.config/systemd/user/$SVC_UNIT.d/proton-pass.conf"
+DROPIN_LINE='Environment=PROTON_PASS_KEY_PROVIDER=fs'
 
 # bash/zsh rc files usually bail out early for non-interactive shells
 # ("case $- in *i*) ;; *) return;; esac"). The export must sit ABOVE that guard,
@@ -351,28 +354,33 @@ printf '\n'
 say "The variable must be set in EVERY process that runs pass-cli, including"
 say "systemd user services and the agents/shells they spawn, which never read"
 say "your .bashrc. A single run on the keyring provider force-logs you out."
-say "systemd reads ~/.config/environment.d/*.conf for all user services."
-if grep -qsx "$ENVD_LINE" "$ENVD_FILE"; then
-  note "$ENVD_FILE already sets it."
-elif command -v chezmoi >/dev/null 2>&1 && chezmoi source-path "$ENVD_FILE" >/dev/null 2>&1; then
-  say "$ENVD_FILE is managed by chezmoi; add this line through chezmoi:"
-  printf '\n    %s\n\n' "$ENVD_LINE"
-  pause "Press Enter to open 'chezmoi edit --apply $ENVD_FILE'."
-  chezmoi edit --apply "$ENVD_FILE" || warn "chezmoi edit reported an error."
-  grep -qsx "$ENVD_LINE" "$ENVD_FILE" || SKIPPED+=("add '$ENVD_LINE' to $ENVD_FILE via chezmoi")
-elif confirm "Create $ENVD_FILE with '$ENVD_LINE'?"; then
-  mkdir -p "$(dirname "$ENVD_FILE")"
-  printf '%s\n' "$ENVD_LINE" >> "$ENVD_FILE"
-  printf '  %s✓ added%s to %s\n' "$GREEN" "$RESET" "$ENVD_FILE"
-  command -v chezmoi >/dev/null 2>&1 && note "Tip: 'chezmoi add $ENVD_FILE' to track it in your dotfiles."
+say "A systemd user service gets it from a drop-in for that service only."
+if ! { command -v systemctl >/dev/null 2>&1 && systemctl --user cat "$SVC_UNIT" >/dev/null 2>&1; }; then
+  note "No $SVC_UNIT here. If another user service runs pass-cli, give it a drop-in"
+  note "like $DROPIN_FILE with:"
+  printf '\n    [Service]\n    %s\n\n' "$DROPIN_LINE"
+  note "On WSL, T3 Code isn't a service: add the variable to each provider's"
+  note "environment in T3 Code's settings instead."
+elif grep -qsx "$DROPIN_LINE" "$DROPIN_FILE"; then
+  note "$DROPIN_FILE already sets it."
+elif command -v chezmoi >/dev/null 2>&1 && chezmoi source-path "$DROPIN_FILE" >/dev/null 2>&1; then
+  say "$DROPIN_FILE is managed by chezmoi; add these lines through chezmoi:"
+  printf '\n    [Service]\n    %s\n\n' "$DROPIN_LINE"
+  pause "Press Enter to open 'chezmoi edit --apply $DROPIN_FILE'."
+  chezmoi edit --apply "$DROPIN_FILE" || warn "chezmoi edit reported an error."
+  grep -qsx "$DROPIN_LINE" "$DROPIN_FILE" || SKIPPED+=("add '$DROPIN_LINE' to $DROPIN_FILE via chezmoi")
+elif confirm "Create $DROPIN_FILE with '$DROPIN_LINE'?"; then
+  mkdir -p "$(dirname "$DROPIN_FILE")"
+  printf '[Service]\n%s\n' "$DROPIN_LINE" >> "$DROPIN_FILE"
+  printf '  %s✓ added%s to %s\n' "$GREEN" "$RESET" "$DROPIN_FILE"
+  command -v chezmoi >/dev/null 2>&1 && note "Tip: 'chezmoi add $DROPIN_FILE' to track it in your dotfiles."
 else
-  SKIPPED+=("systemd user services: add '$ENVD_LINE' to $ENVD_FILE")
+  SKIPPED+=("$SVC_UNIT: add '$DROPIN_LINE' to $DROPIN_FILE")
 fi
-if command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1; then
-  systemctl --user set-environment PROTON_PASS_KEY_PROVIDER=fs \
-    && note "Also set in the running systemd user manager (services started from now on)."
-  warn "Services already running (e.g. an editor or agent server) keep the old environment:"
-  warn "restart them, or reboot, before their shells run pass-cli."
+if [[ -f "$DROPIN_FILE" ]]; then
+  systemctl --user daemon-reload && note "Reloaded systemd user units."
+  warn "$SVC_UNIT keeps its old environment until it restarts:"
+  warn "run 'systemctl --user restart $SVC_UNIT' (stops its running agents) or reboot."
 fi
 printf '\n'
 note "To prove it: reboot (on WSL: 'wsl --shutdown' in PowerShell, then reopen) and"
