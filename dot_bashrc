@@ -19,6 +19,10 @@ done
 unset dir path_dirs
 export PATH
 
+# Antigravity CLI's updater re-adds its PATH line unless it finds this exact text.
+# path_dirs already adds the folder, so this never changes PATH.
+case ":$PATH:" in *":/home/hyeon/.local/bin:"*) ;; *) export PATH="/home/hyeon/.local/bin:$PATH" ;; esac
+
 # Proton Pass CLI: keep the key on disk so the login survives reboots/WSL restarts.
 # Must be set before the interactive guard: a pass-cli run on the default (keyring)
 # provider can't find the key and force-logs out, wiping the shared session.

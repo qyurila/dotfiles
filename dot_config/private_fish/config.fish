@@ -5,6 +5,10 @@ source ~/.config/fish/envs.fish
 set -l bash_path (bash -lc 'echo $PATH' 2>/dev/null | string split :)
 test -n "$bash_path"; and set -gx PATH $bash_path
 
+# Antigravity CLI's updater re-adds its PATH line unless it finds this exact text.
+# The bash PATH above already has the folder, so this never changes PATH.
+contains /home/hyeon/.local/bin $PATH; or set -gx PATH "/home/hyeon/.local/bin" $PATH
+
 mise activate fish | source
 
 atuin init fish | source
