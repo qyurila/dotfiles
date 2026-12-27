@@ -1,0 +1,5 @@
+{
+  "mode": "auto",
+  "model": "magpie/commandcode-plan/deepseek/deepseek-v4.1-flash",
+  "autoInHeadless": true
+}
