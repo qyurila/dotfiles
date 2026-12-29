@@ -115,6 +115,80 @@ function ytm {
 	}
 }
 
+# lossyWAV + FLAC shortcut
+function lossyflac {
+	[CmdletBinding()]
+	param(
+		[Parameter(Mandatory=$true, Position=0, ValueFromPipeline=$true, ValueFromPipelineByPropertyName=$true)]
+		[Alias('FullName')]
+		[ValidateNotNullOrEmpty()]
+		[string[]]$Path,
+		[switch]$Force
+	)
+	begin {
+		foreach ($cmd in 'lossywav', 'flac') {
+			if (-not (Get-Command $cmd -ErrorAction SilentlyContinue)) {
+				throw "Required command '$cmd' was not found in PATH."
+			}
+		}
+	}
+	process {
+		foreach ($p in $Path) {
+			if (Test-Path -LiteralPath $p -PathType Container) {
+				Write-Error "Path is a directory, not a file: '$p'"
+				continue
+			}
+
+			$files = if (Test-Path -LiteralPath $p -PathType Leaf) {
+				@(Get-Item -LiteralPath $p -Force)
+			} elseif (Test-Path -Path $p -PathType Leaf) {
+				@(Get-Item -Path $p -Force | Where-Object { -not $_.PSIsContainer })
+			} elseif (Test-Path -Path $p -PathType Container) {
+				Write-Error "Path matches only directories, not files: '$p'"
+				continue
+			} else {
+				Write-Error "File not found: '$p'"
+				continue
+			}
+
+			foreach ($file in $files) {
+				$tmpDir = Join-Path ([System.IO.Path]::GetTempPath()) "lossyflac-$([guid]::NewGuid().ToString('N'))"
+				[System.IO.Directory]::CreateDirectory($tmpDir) | Out-Null
+				try {
+					& lossywav $file.FullName --quality E --outdir $tmpDir
+					if ($LASTEXITCODE -ne 0) {
+						Write-Error "lossywav failed for '$($file.FullName)' (exit code $LASTEXITCODE)."
+						continue
+					}
+
+					$found = Get-ChildItem -LiteralPath $tmpDir -File -Force | Select-Object -First 1
+					if (-not $found) {
+						Write-Error "lossywav did not produce an output file for '$($file.FullName)'."
+						continue
+					}
+
+					$outPath = Join-Path $file.DirectoryName "$($file.BaseName).lossy.flac"
+					$flacArgs = @('-b', '512', '-s', '-5')
+					if ($Force) { $flacArgs += '-f' }
+					$flacArgs += @('-o', $outPath, $found.FullName)
+
+					& flac @flacArgs
+					if ($LASTEXITCODE -ne 0) {
+						Write-Error "flac failed for '$($file.FullName)' (exit code $LASTEXITCODE)."
+						continue
+					}
+					Write-Host "Created: $outPath"
+				}
+				finally {
+					if (Test-Path -LiteralPath $tmpDir) {
+						Remove-Item -LiteralPath $tmpDir -Recurse -Force
+					}
+				}
+			}
+		}
+	}
+}
+
 
 # Import the Chocolatey Profile that contains the necessary code to enable
 # tab-completions to function for `choco`.
