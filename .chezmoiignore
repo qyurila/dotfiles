@@ -14,7 +14,9 @@ scripts/
 # Linux apps
 .bashrc
 .config/*
+.local/share/t3-omp-acp-wrapper/
 .pi/
+configure-t3-acp-wrappers.sh
 
 # Windows apps that use .config/
 !.config/starship.toml

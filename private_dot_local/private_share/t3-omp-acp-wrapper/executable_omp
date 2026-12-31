@@ -1,0 +1,11 @@
+#!/bin/sh
+SELF=$(readlink -f "$0" 2>/dev/null || printf '%s' "$0")
+DIR=$(dirname "$SELF")
+NODE="$HOME/.local/share/mise/installs/node/latest/bin/node"
+if [ ! -x "$NODE" ]; then
+  NODE="node"
+fi
+unset ACP_REAL_BIN
+export ACP_WRAPPER_NAME="omp"
+export ACP_WRAPPER_SELF="$SELF"
+exec "$NODE" "$DIR/wrapper.mjs" "$@"

@@ -1,0 +1,84 @@
+#!/bin/sh
+# Wire T3 Code's omp and antigravity providers to the local ACP prompt-suggestion wrappers.
+# omp hash: {{ include "private_dot_local/private_share/t3-omp-acp-wrapper/executable_omp" | sha256sum }}
+# agy hash: {{ include "private_dot_local/private_share/t3-omp-acp-wrapper/executable_agy" | sha256sum }}
+# wrapper hash: {{ include "private_dot_local/private_share/t3-omp-acp-wrapper/wrapper.mjs" | sha256sum }}
+set -eu
+
+SETTINGS="$HOME/.t3/userdata/settings.json"
+if [ ! -f "$SETTINGS" ]; then
+  exit 0
+fi
+
+NODE="$HOME/.local/share/mise/installs/node/latest/bin/node"
+if [ ! -x "$NODE" ]; then
+  NODE=$(command -v node 2>/dev/null || true)
+fi
+if [ -z "$NODE" ]; then
+  printf '[chezmoi] skipping T3 ACP wrapper wiring: node not found in PATH\n' >&2
+  exit 0
+fi
+
+exec "$NODE" - "$SETTINGS" "$HOME/.local/share/t3-omp-acp-wrapper" <<'EOF'
+const fs = require("node:fs");
+const path = require("node:path");
+
+const [settingsPath, wrapperDir] = process.argv.slice(2);
+const ompWrapper = path.join(wrapperDir, "omp");
+const agyWrapper = path.join(wrapperDir, "agy");
+
+let settings;
+try {
+  settings = JSON.parse(fs.readFileSync(settingsPath, "utf8"));
+} catch (err) {
+  process.stderr.write(
+    `[chezmoi] skipping T3 ACP wrapper wiring: failed to parse ${settingsPath}: ${err.message}\n`,
+  );
+  process.exit(0);
+}
+
+const instances = settings?.providerInstances;
+if (!instances || typeof instances !== "object") {
+  process.exit(0);
+}
+
+let changed = false;
+
+const omp = instances.acpRegistry_omp;
+if (
+  omp &&
+  typeof omp === "object" &&
+  omp.config &&
+  typeof omp.config === "object" &&
+  omp.config.source === "local" &&
+  fs.existsSync(ompWrapper) &&
+  omp.config.commandPath !== ompWrapper
+) {
+  omp.config.commandPath = ompWrapper;
+  changed = true;
+}
+
+const agy = instances.antigravity;
+if (
+  agy &&
+  typeof agy === "object" &&
+  agy.driver === "antigravity" &&
+  fs.existsSync(agyWrapper)
+) {
+  if (!agy.config || typeof agy.config !== "object") {
+    agy.config = {};
+  }
+  if (agy.config.binaryPath !== agyWrapper) {
+    agy.config.binaryPath = agyWrapper;
+    changed = true;
+  }
+}
+
+if (!changed) {
+  process.exit(0);
+}
+
+const tmpPath = `${settingsPath}.tmp.${process.pid}`;
+fs.writeFileSync(tmpPath, `${JSON.stringify(settings, null, 2)}\n`, "utf8");
+fs.renameSync(tmpPath, settingsPath);
+EOF

@@ -1,0 +1,69 @@
+#!/bin/sh
+SELF=$(readlink -f "$0" 2>/dev/null || printf '%s' "$0")
+DIR=$(dirname "$SELF")
+
+find_real_agy() {
+  if [ -n "$AGY_REAL_BIN" ]; then
+    printf '%s' "$AGY_REAL_BIN"
+    return 0
+  fi
+  if [ -x "$HOME/.local/bin/agy" ]; then
+    cand=$(readlink -f "$HOME/.local/bin/agy" 2>/dev/null || printf '%s' "$HOME/.local/bin/agy")
+    if [ "$cand" != "$SELF" ]; then
+      printf '%s' "$HOME/.local/bin/agy"
+      return 0
+    fi
+  fi
+  OLD_IFS=$IFS
+  IFS=:
+  for d in $PATH; do
+    [ -z "$d" ] && continue
+    if [ -x "$d/agy" ]; then
+      cand=$(readlink -f "$d/agy" 2>/dev/null || printf '%s' "$d/agy")
+      if [ "$cand" != "$SELF" ]; then
+        IFS=$OLD_IFS
+        printf '%s' "$d/agy"
+        return 0
+      fi
+    fi
+  done
+  IFS=$OLD_IFS
+  printf '%s' "$HOME/.local/bin/agy"
+}
+
+REAL_AGY=$(find_real_agy)
+
+USE_PROXY=0
+if [ "$1" = "acp" ]; then
+  USE_PROXY=1
+  for arg in "$@"; do
+    case "$arg" in
+      -h|--help|-v|--version|--login)
+        USE_PROXY=0
+        break
+        ;;
+    esac
+  done
+fi
+
+if [ "$USE_PROXY" -eq 1 ]; then
+  NODE="$HOME/.local/share/mise/installs/node/latest/bin/node"
+  if [ ! -x "$NODE" ]; then
+    NODE="node"
+  fi
+  export ACP_REAL_BIN="$REAL_AGY"
+  export ACP_WRAPPER_NAME="agy"
+  export ACP_WRAPPER_SELF="$SELF"
+  exec "$NODE" "$DIR/wrapper.mjs" "$@"
+fi
+
+REAL_AGY_RESOLVED=$(readlink -f "$REAL_AGY" 2>/dev/null || printf '%s' "$REAL_AGY")
+DEPTH="${T3_ACP_WRAPPER_DEPTH:-0}"
+case "$DEPTH" in
+  ''|*[!0-9]*) DEPTH=0 ;;
+esac
+if [ "$DEPTH" -ge 4 ] || [ "$REAL_AGY_RESOLVED" = "$SELF" ]; then
+  printf '[agy-acp-wrapper] refusing to spawn self (%s)\n' "$REAL_AGY" >&2
+  exit 1
+fi
+exec "$REAL_AGY" "$@"
