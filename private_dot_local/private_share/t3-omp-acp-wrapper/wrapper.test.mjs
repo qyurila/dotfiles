@@ -594,17 +594,28 @@ test("pure: extractPromptText joins text and annotates attachments concisely", (
 });
 
 test("pure: trimHistory keeps recent messages and preserves the tail", () => {
-  const history = Array.from({ length: 8 }, (_, index) => ({
+  const history = Array.from({ length: 12 }, (_, index) => ({
     role: index % 2 === 0 ? "user" : "assistant",
     text: `message-${index}`,
   }));
   const trimmed = trimHistory(history);
   assert.deepEqual(
     trimmed.map((entry) => entry.text),
-    ["message-2", "message-3", "message-4", "message-5", "message-6", "message-7"],
+    [
+      "message-2",
+      "message-3",
+      "message-4",
+      "message-5",
+      "message-6",
+      "message-7",
+      "message-8",
+      "message-9",
+      "message-10",
+      "message-11",
+    ],
   );
   // Original is not mutated.
-  assert.equal(history.length, 8);
+  assert.equal(history.length, 12);
 
   const charTrimmed = trimHistory(
     [

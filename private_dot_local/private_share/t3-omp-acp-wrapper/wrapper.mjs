@@ -23,13 +23,21 @@ export const DEFAULT_SUGGEST_MODEL =
 export const DEFAULT_SUGGEST_API_KEY = "magpie";
 export const DEFAULT_SUGGEST_TIMEOUT_MS = 12000;
 
-export const SYSTEM_PROMPT =
-  "Predict the human user's next message in their own words, under 20 words. Match the user's language. Never mimic automatic notifications or wrap your output in quotes. If there is no clear follow-up, reply with an empty string. Output only the suggested message.";
+export const SYSTEM_PROMPT = [
+  "Predict the single most likely next message the human user will type in a coding chat.",
+  "Write like a busy developer: terse, natural, 2-10 words (never over 15 words).",
+  "Mirror the user's language, casing, punctuation, and brevity from their prior messages.",
+  "Prefer short imperatives or casual fragments (e.g. run the tests / commit and push / yes, go ahead / try option 2).",
+  "Avoid pleasantries, filler, or assistant-like phrasing (no Great, Thanks, Could you please, or Would you like).",
+  "If the assistant asked a question or proposed a concrete next step, predict the user's brief reply.",
+  "If the task looks complete with no obvious follow-up, output an empty string.",
+  "Never mimic automatic notifications or wrap output in quotes or labels. Output only the suggested message.",
+].join(" ");
 
 export const MAX_SUGGESTION_CHARS = 240;
 export const MAX_ASSISTANT_TURN_CHARS = 6000;
 export const MAX_TOOLS_PER_TURN = 10;
-export const MAX_HISTORY_MESSAGES = 6;
+export const MAX_HISTORY_MESSAGES = 10;
 export const MAX_HISTORY_CHARS = 12000;
 
 export function makeIdKey(id) {
